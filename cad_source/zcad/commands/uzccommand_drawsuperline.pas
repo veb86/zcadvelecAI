@@ -56,6 +56,7 @@ uses
   uzccommandsabstract,
   uzccommandsimpl, //Commands manager and related objects
   //менеджер команд и объекты связанные с ним
+  uzcdrawing,
   uzcdrawings,     //Drawings manager, all open drawings are processed him
   //"Менеджер" чертежей
   uzcutils,         //different functions simplify the creation entities, while there are very few
@@ -113,10 +114,57 @@ var
 function createSuperLine(p1,p2:TzePoint3d;nameSL:string;changeLayer:boolean;
   LayerNamePrefix:string):TCommandResult;
 
+//Тип линии для метода монтажа AMethod по скрипту method2lt - тот же, что
+//выбирает DrawSuperLine при включенном 'Linetype change'. В отличие от
+//интерактивной команды, метод берется из AMethod, а не из юнита superline,
+//поэтому юнит не меняется (используется HTTP-командой DRAW_SUPERLINE).
+//Пустая строка - скрипт не знает такого метода. Исключение - скрипт не найден
+function SuperLineMountingMethodToLineType(const AMethod:string):string;
+
 implementation
+
+type
+  //Как TMethod2ltContextSetter, но не перезаписывает Input значением из
+  //юнита superline: вход задает вызывающий
+  TMethod2ltInputSetter=class
+    class procedure SetCtx(const ACommandContext:TZCADCommandContext;mode:TLapeScriptContextModes;ctx:TBaseScriptContext;
+      cplr:TLapeCompiler);
+  end;
 
 var
   SuperlineScriptsManager:TScriptsManager;
+
+class procedure TMethod2ltInputSetter.SetCtx(const ACommandContext:TZCADCommandContext;mode:TLapeScriptContextModes;
+  ctx:TBaseScriptContext;cplr:TLapeCompiler);
+begin
+  if LSCMCompilerSetup in mode then begin
+    cplr.StartImporting;
+    cplr.addBaseDefine('LAPE');
+    cplr.addGlobalVar('String',@TMethod2ltContext(ctx).FInput,'Input');
+    cplr.addGlobalVar('String',@TMethod2ltContext(ctx).FOutput,'Output');
+    cplr.EndImporting;
+  end;
+end;
+
+function SuperLineMountingMethodToLineType(const AMethod:string):string;
+var
+  method2lt:TScriptData;
+  context:TZCADCommandContext;
+begin
+  Result:='';
+  method2lt:=SuperlineScriptsManager.CreateExternalScriptData(
+    'method2lt',TMethod2ltContext,[TMethod2ltInputSetter.SetCtx]);
+  try
+    (method2lt.Ctx as TMethod2ltContext).FInput:=AMethod;
+    (method2lt.Ctx as TMethod2ltContext).FOutput:='';
+    context:=TZCADCommandContext.CreateRec(PTZCADDrawing(drawings.GetCurrentDWG),
+      drawings.GetCurrentROOT);
+    SuperlineScriptsManager.RunScript(context,method2lt);
+    Result:=(method2lt.Ctx as TMethod2ltContext).FOutput;
+  finally
+    TScriptsManager.FreeExternalScriptData(method2lt);
+  end;
+end;
 
 
 class procedure TMethod2ltContextSetter.SetCtx(const ACommandContext:TZCADCommandContext;mode:TLapeScriptContextModes;
