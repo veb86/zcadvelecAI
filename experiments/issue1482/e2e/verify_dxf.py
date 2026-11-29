@@ -17,10 +17,26 @@ EXPECTED_CIRCLES = [  # x, y, радиус, цвет (None - не проверя
 ]
 
 
+def decode_line(raw, codepage):
+    """Строка файла: XDATA ZCAD пишет в UTF-8, часть таблиц - в кодовой
+    странице чертежа ($DWGCODEPAGE, например ANSI_1251)."""
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        return raw.decode(codepage, errors='replace')
+
+
 def read_pairs(path):
     """Пары (код, значение) файла DXF."""
-    with open(path, encoding='utf-8') as stream:
-        lines = stream.read().splitlines()
+    with open(path, 'rb') as stream:
+        raw_lines = stream.read().splitlines()
+    codepage = 'cp1251'
+    for index, raw in enumerate(raw_lines[:-2]):
+        if raw.strip() == b'$DWGCODEPAGE':
+            name = raw_lines[index + 2].strip().decode('ascii', errors='replace')
+            codepage = 'cp' + name.rsplit('_', 1)[-1] if name.startswith('ANSI_') else codepage
+            break
+    lines = [decode_line(raw, codepage) for raw in raw_lines]
     return [(lines[i].strip(), lines[i + 1]) for i in range(0, len(lines) - 1, 2)]
 
 
