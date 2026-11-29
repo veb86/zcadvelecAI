@@ -15,6 +15,9 @@ on:
       - 'experiments/issue1472/**'
       - 'experiments/issue1478/**'
       - 'experiments/issue1480/**'
+      - 'experiments/issue1482/**'
+      - 'environment/runtimefiles/AllCPU-AllOS/zcadelectrotech/data/rtl/objdefunits/superline.pas'
+      - 'environment/runtimefiles/AllCPU-AllOS/zcadelectrotech/data/preload/scripts/method2lt.sls'
       - '.gitmodules'
       - '.github/workflows/nodtests.yml'
   pull_request:
@@ -29,6 +32,9 @@ on:
       - 'experiments/issue1472/**'
       - 'experiments/issue1478/**'
       - 'experiments/issue1480/**'
+      - 'experiments/issue1482/**'
+      - 'environment/runtimefiles/AllCPU-AllOS/zcadelectrotech/data/rtl/objdefunits/superline.pas'
+      - 'environment/runtimefiles/AllCPU-AllOS/zcadelectrotech/data/preload/scripts/method2lt.sls'
       - '.gitmodules'
       - '.github/workflows/nodtests.yml'
   workflow_dispatch:
@@ -75,6 +81,13 @@ jobs:
           fpc -Fucad_source/zcad/velec/IPCserver -FU/tmp/zcad-space1480 \
             -FE/tmp/zcad-space1480 experiments/issue1480/test_space_room.pas
           /tmp/zcad-space1480/test_space_room
+      - name: Draw superline/circle regression
+        timeout-minutes: 2
+        run: |
+          mkdir -p /tmp/zcad-draw1482
+          fpc -Fucad_source/zcad/velec/IPCserver -FU/tmp/zcad-draw1482 \
+            -FE/tmp/zcad-draw1482 experiments/issue1482/test_draw.pas
+          /tmp/zcad-draw1482/test_draw
       - name: Wall analyzer regression
         timeout-minutes: 1
         run: |

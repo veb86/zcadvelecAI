@@ -17,6 +17,8 @@ uses
 const
   SUPERLINE_UNIT =
     'environment/runtimefiles/AllCPU-AllOS/zcadelectrotech/data/rtl/objdefunits/superline.pas';
+  METHOD2LT_SCRIPT =
+    'environment/runtimefiles/AllCPU-AllOS/zcadelectrotech/data/preload/scripts/method2lt.sls';
 
 var
   Failures: Integer = 0;
@@ -547,6 +549,52 @@ begin
   end;
 end;
 
+{ Тип линии по методу монтажа берётся скриптом method2lt (как в DrawSuperLine);
+  проверяем, что скрипт на месте и соответствия из DRAW_SUPERLINE.md в нём есть }
+procedure TestMethod2ltScript;
+const
+  PAIRS: array[0..10, 0..1] of string = (
+    ('hidden~inPipeMetal', 'cabtruba'),
+    ('hidden~underPlaster', 'ByLayer'),
+    ('open~inMetalTray', 'cablotok'),
+    ('open~inCableChannel', 'cabkorob'),
+    ('open~inPipePVC', 'cabtruba'),
+    ('land~lowCable', 'Cable_N'),
+    ('land~highCable', 'Cable_W'),
+    ('land~OutLight', 'Cable_V'),
+    ('land~inPipeFutlyr', 'Futlyr'),
+    ('land~lowWire', 'Wire_0.4kV'),
+    ('land~highWire', 'Wire_10kV'));
+var
+  Lines: TStringList;
+  Path, Text, Rule: string;
+  i, P: Integer;
+begin
+  Path := METHOD2LT_SCRIPT;
+  if not FileExists(Path) then
+    Path := '../../' + METHOD2LT_SCRIPT;
+  Check(FileExists(Path), 'method2lt.sls found');
+  if not FileExists(Path) then
+    Exit;
+  Lines := TStringList.Create;
+  try
+    Lines.LoadFromFile(Path);
+    Text := Lines.Text;
+    for i := Low(PAIRS) to High(PAIRS) do begin
+      Rule := 'Input = ''' + PAIRS[i, 0] + '''';
+      P := Pos(Rule, Text);
+      Check(P > 0, 'method2lt.sls handles ' + PAIRS[i, 0]);
+      if P > 0 then
+        Check(Pos('Output:=''' + PAIRS[i, 1] + '''', Copy(Text, P, 80)) > 0,
+          'method2lt.sls maps ' + PAIRS[i, 0] + ' to ' + PAIRS[i, 1]);
+    end;
+    Check(Pos('Input = ''' + DRAW_SL_METHOD_NONE + '''', Text) = 0,
+      'method2lt.sls has no linetype for "-"');
+  finally
+    Lines.Free;
+  end;
+end;
+
 begin
   { ZCAD работает с UTF-8 строками RTL (LazUTF8); повторяем это в тесте }
   SetMultiByteConversionCodePage(CP_UTF8);
@@ -560,6 +608,7 @@ begin
   TestCircleErrors;
   TestJSON;
   TestSuperLineUnit;
+  TestMethod2ltScript;
   WriteLn(Format('%d checks, %d failures', [Checks, Failures]));
   if Failures > 0 then
     Halt(1);
