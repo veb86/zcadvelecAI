@@ -104,9 +104,17 @@ begin
 end;
 
 {** Тип линии по имени; как DrawSuperLine, при необходимости копирует его
-    из базы загруженных dxf. nil - такого типа линии нет}
+    из базы загруженных dxf. nil - такого типа линии нет.
+    AddLTStyleFromDBIfNeed вызывается только для типа линии, который есть
+    в базе: для отсутствующего он показывает модальное окно (MO_SM), и
+    главный поток ждал бы его закрытия - HTTP-команда получала бы
+    "Command timeout" вместо ошибки LINETYPE_NOT_FOUND}
 function FindLineType(const AName: string): PGDBLtypeProp;
 begin
+  Result := drawings.GetCurrentDWG^.LTypeStyleTable.getAddres(AName);
+  if (Result <> nil) or (BlockBaseDWG = nil) or
+     (BlockBaseDWG^.LTypeStyleTable.getAddres(AName) = nil) then
+    Exit;
   drawings.AddLTStyleFromDBIfNeed(drawings.GetCurrentDWG, AName);
   Result := drawings.GetCurrentDWG^.LTypeStyleTable.getAddres(AName);
 end;
