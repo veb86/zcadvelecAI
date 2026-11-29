@@ -1,6 +1,7 @@
 """Проверка суперлиний и кругов в DXF, выгруженном после e2e_check.mjs (#1482).
 
-python -I verify_dxf.py <draw.dxf>
+python -I verify_dxf.py <draw.dxf> [out.svg]
+С вторым аргументом рисует найденные суперлинии и круги в SVG (для отчёта).
 Без сторонних библиотек: читает пары «код группы / значение» секции ENTITIES.
 Суперлиния сохраняется как LINE с XDATA `_UPGRADE=10` и переменными
 `extdrVariables` (строки 1000 вида `#...=имя|тип|значение|...`).
@@ -112,6 +113,32 @@ def check_circles(circles):
     return errors
 
 
+ACI_COLORS = {'1': 'red', '3': 'green'}
+
+
+def write_svg(path, lines, circles):
+    """Суперлинии (с NMO_Name) и круги из DXF в SVG; ось Y вверх."""
+    shapes = []
+    for line in lines:
+        x1, y1, x2, y2 = (num(line, c) for c in ('10', '20', '11', '21'))
+        color = ACI_COLORS.get(line['groups'].get('62'), 'black')
+        dash = ' stroke-dasharray="300 150"' if line['groups'].get('6', '').lower() == 'cablotok' else ''
+        shapes.append(f'<line x1="{x1}" y1="{-y1}" x2="{x2}" y2="{-y2}" stroke="{color}"'
+                      f' stroke-width="60"{dash}/>')
+        name = line['vars'].get('NMO_Name', ('', ''))[1]
+        shapes.append(f'<text x="{(x1 + x2) / 2}" y="{-(y1 + y2) / 2 - 150}" font-size="400"'
+                      f' text-anchor="middle">{name}</text>')
+    for circle in circles:
+        x, y, r = (num(circle, c) for c in ('10', '20', '40'))
+        color = ACI_COLORS.get(circle['groups'].get('62'), 'black')
+        shapes.append(f'<circle cx="{x}" cy="{-y}" r="{r}" fill="none" stroke="{color}"'
+                      f' stroke-width="60"/>')
+    with open(path, 'w', encoding='utf-8') as stream:
+        stream.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1000 -11000 23500 12000"'
+                     ' width="940" height="480">\n<rect x="-1000" y="-11000" width="23500"'
+                     ' height="12000" fill="white"/>\n' + '\n'.join(shapes) + '\n</svg>\n')
+
+
 def main():
     """Точка входа: печать сводки и код завершения."""
     items = entities(read_pairs(sys.argv[1]))
@@ -123,6 +150,8 @@ def main():
               'color', groups.get('62'), [groups.get(c) for c in ('10', '20', '11', '21', '40')
                                           if c in groups], entity['vars'])
     errors = check_superlines(lines) + check_circles(circles)
+    if len(sys.argv) > 2:
+        write_svg(sys.argv[2], lines, circles)
     for error in errors:
         print('FAIL', error)
     print('PASS DXF superlines and circles' if not errors else 'FAIL DXF')

@@ -84,8 +84,16 @@ fpc -Fucad_source/zcad/velec/IPCserver -FU/tmp/zcad-draw1482 \
 (по ним составлены примеры в `DRAW_SUPERLINE.md` и `DRAW_CIRCLE.md`).
 Слой и тип линии, которые в ZCAD берутся из чертежа, здесь заданы вручную.
 
-### Сборка ZCAD
+### Сборка ZCAD и сквозная проверка — `e2e/`
 
 Код на стороне ZCAD (`uzvhttpcmddraw`, `SuperLineMountingMethodToLineType`)
-проверяется полной сборкой `make cleanzcadelectrotech`; в CI ZCAD не
-собирается.
+проверен полной сборкой `make zcadelectrotech` (FPC 3.2.2, Lazarus 3.8,
+Linux) и сквозным сценарием на запущенном ZCAD: `e2e/README.md`. В CI ZCAD
+не собирается. Сборка и прогон нашли две ошибки, обе исправлены:
+
+* `units.findunit(..., InterfaceTranslate, ...)` не компилировался — нужен
+  адрес процедуры `@InterfaceTranslate`;
+* для несуществующего `linetype` `AddLTStyleFromDBIfNeed` показывал модальное
+  окно «Line type not found», главный поток ждал его закрытия, и клиент
+  получал `Command timeout` вместо `LINETYPE_NOT_FOUND`. Теперь тип линии
+  подгружается из базы, только если он там есть.

@@ -74,10 +74,15 @@ function okResult(reply) {
   return result;
 }
 
-// Код ошибки неуспешной команды.
+// Код ошибки неуспешной команды. Ошибка сервера (например "Command
+// timeout") - не JSON: возвращается как есть, чтобы assert показал её текст.
 function errorCode(reply) {
   assert.notEqual(reply.status, 'ok', JSON.stringify(reply));
-  return parse(reply.error).error.code;
+  try {
+    return parse(reply.error).error.code;
+  } catch {
+    return String(reply.error);
+  }
 }
 
 // Количество примитивов чертежа (через выгрузку всего чертежа).

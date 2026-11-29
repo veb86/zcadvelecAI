@@ -18,23 +18,30 @@ export DISPLAY=:99
 if command -v openbox >/dev/null; then sleep 1; openbox >"$WORK/wm.log" 2>&1 & fi
 export ZCAD_EXPORT_DIR="$WORK/exports" ZCAD_EXPORT_TIMEOUT=60
 status=0
+# Снимок экрана: ImageMagick import или xwd + xwd2png.py (без библиотек)
+shot() {
+  if command -v import >/dev/null; then import -window root "$1" 2>/dev/null
+  elif command -v xwd >/dev/null; then
+    xwd -root -silent | python3 -I "$HERE/xwd2png.py" "$1"
+  fi
+}
 printf '%s\n' DWGNew HTTPStart > "$WORK/draw.cmd"
 "$CAD/bin/zcad" nosplash notcheckuniqueinstance noloadlayout \
   runscript "$WORK/draw.cmd" >"$WORK/zcad.log" 2>&1 &
 PID=$!
 "$NODE" "$HERE/e2e_check.mjs" "$PORT" "$WORK" draw || status=1
 sleep 2
-command -v import >/dev/null && import -window root "$WORK/draw.png" 2>/dev/null
+shot "$WORK/draw.png"
 if [ $status -eq 0 ] && command -v xdotool >/dev/null; then
   WIN=$(xdotool search --onlyvisible --name '^Command line$' | head -1)
   xdotool windowactivate --sync "$WIN"; sleep 1
   xdotool type --delay 50 'Undo'; xdotool key Return; sleep 2
-  command -v import >/dev/null && import -window root "$WORK/undo.png" 2>/dev/null
+  shot "$WORK/undo.png"
   "$NODE" "$HERE/e2e_check.mjs" "$PORT" "$WORK" undo || status=1
 fi
 kill $PID 2>/dev/null; sleep 1; kill -9 $PID 2>/dev/null
 wait $PID 2>/dev/null
 cp /tmp/zcad.log "$WORK/zcad.internal.log" 2>/dev/null
 kill $XVFB
-[ $status -eq 0 ] && { python3 -I "$HERE/verify_dxf.py" "$WORK/exports/draw.dxf" || status=1; }
+[ $status -eq 0 ] && { python3 -I "$HERE/verify_dxf.py" "$WORK/exports/draw.dxf" "$WORK/draw.svg" || status=1; }
 exit $status
