@@ -219,7 +219,7 @@ end;
 {** Рантайм-юнит superline с текущими параметрами суперлинии}
 function SuperLineUnit: ptunit;
 begin
-  Result := units.findunit(GetSupportPaths, InterfaceTranslate, 'superline');
+  Result := units.findunit(GetSupportPaths, @InterfaceTranslate, 'superline');
   if Result = nil then
     raise EDrawRequest.CreateCode(DRAW_ERR_CREATE_FAILED,
       'Runtime unit "superline" not found');
