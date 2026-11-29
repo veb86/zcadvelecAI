@@ -340,6 +340,7 @@ uses
   uzvhttpcmdinsertdev,
   uzvhttpcmdexportselection,
   uzvhttpcmdspace,
+  uzvhttpcmddraw,
     uzvtestgrist,
   //uzvipcserver,
   //uzvipcintegration,
