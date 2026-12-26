@@ -68,9 +68,11 @@ begin
       CheckGlyphs(Font, ControlText, Log);
       Name := Font.PostScriptName;
       // AddFont различает шрифты по имени, даже если файлы разные.
-      if (Name = '') or (Doc.Fonts.FindFont(Name) >= 0) then
-        Name := 'ZCADFont' + IntToStr(ID);
-      Doc.AddFont(ExpandFileName(FontPath), Name);
+      if Name = '' then Name := 'ZCADFont';
+      while Doc.Fonts.FindFont(Name) >= 0 do
+        Name := Name + '-' + IntToStr(ID);
+      if Doc.AddFont(ExpandFileName(FontPath), Name) <> ID then
+        raise Exception.Create('Ошибка регистрации TTF: ' + FontPath);
     end else
       Font := TFPFontCacheItem(Fonts.Objects[ID]);
     IDs[I] := ID;
