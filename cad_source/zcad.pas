@@ -274,6 +274,7 @@ uses
   uzcExtdrReport,uzccommand_ReportsUpdate,uzcCommand_FlattenZEnts,
   {$ENDIF}
   uzcCommand_TextExplode,uzcCommand_Hatch2Line,
+  uzvpdfexport_test, // PDFTESTTTF — проверка выделенного текста
 
   uzcenitiesvariablesextender,uzcExtdrLayerControl,uzcExtdrSmartTextEnt,
   uzcExtdrIncludingVolume,uzcExtdrSCHConnection,uzcExtdrSCHConnector,
