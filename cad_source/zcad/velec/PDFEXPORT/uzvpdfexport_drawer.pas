@@ -19,7 +19,6 @@ type
     FPage: TPDFPage;
     FFonts: TStringList;
     FHeight: Double;
-    function RegisterFont(const Path: string): Integer;
     procedure Fill(const Points: array of Double);
   public
     constructor Create(WidthMM, HeightMM: Integer);
@@ -39,7 +38,7 @@ type
 
 implementation
 
-uses Math, fpttf, uzefont;
+uses Math, fpttf, uzefont, uzvpdfexport_backend;
 
 const
   PointsPerMM = 72 / 25.4;
@@ -153,24 +152,6 @@ begin
   Fill([X1,Y1,X2,Y2,X3,Y3,X4,Y4]);
 end;
 
-// Один ресурс на файл, даже при совпадении PostScript-имён.
-function TPDFDrawer.RegisterFont(const Path: string): Integer;
-var
-  Item: TFPFontCacheItem;
-  Name: string;
-begin
-  Result := FFonts.IndexOf(Path);
-  if Result >= 0 then Exit;
-  Item := TFPFontCacheItem.Create(Path);
-  Result := FFonts.AddObject(Path, Item);
-  Name := Item.PostScriptName;
-  if Name = '' then Name := 'ZCADFont';
-  while FDoc.Fonts.FindFont(Name) >= 0 do
-    Name := Name + '-' + IntToStr(Result);
-  if FDoc.AddFont(ExpandFileName(Path), Name) <> Result then
-    raise Exception.Create('Ошибка регистрации TTF: ' + Path);
-end;
-
 // Сохраняем матрицу ZCAD, включая наклон, отражение и дробную высоту.
 // Размер в один пункт позволяет передать точный масштаб через оператор cm.
 function TPDFDrawer.TryDrawGlyph(Font: Pointer; Code, Spaces: Integer;
@@ -187,14 +168,14 @@ begin
   Result := False;
   Source := PGDBfont(Font);
   if (Source = nil) or not SameText(ExtractFileExt(Source^.fontfile), '.ttf') then Exit;
-  ID := RegisterFont(Source^.fontfile);
+  ID := RegisterTTF(FDoc, FFonts, Source^.fontfile);
   Item := TFPFontCacheItem(FFonts.Objects[ID]);
   if (Code < 0) or (Code >= Length(Item.FontData.Chars)) or
      (Item.FontData.GetGlyphIndex(Code) = 0) then Exit;
   Glyph := UTF8Encode(WideChar(Code));
-  Width := Item.TextWidth(Glyph, 0);
+  Width := WidthInEm(Item, Glyph);
   if Width <= 0 then Exit;
-  Em := Source^.GetOrReplaceSymbolInfo(Code)^.NextSymX * Item.FontData.Head.UnitsPerEm / Width;
+  Em := Source^.GetOrReplaceSymbolInfo(Code)^.NextSymX / Width;
   pushMatrixAndSetTransform(Transform);
   try
     Origin := TranslatePointWithLocalCS(TzePoint3d.Make(0,0,0));

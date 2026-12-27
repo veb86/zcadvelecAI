@@ -4,18 +4,41 @@ unit uzvpdfexport_backend;
 
 interface
 
-uses uzvpdfexport_common;
+uses Classes, fppdf, fpttf, uzvpdfexport_common;
+
+function RegisterTTF(Doc: TPDFDocument; Fonts: TStringList; const Path: string): Integer;
+function WidthInEm(Font: TFPFontCacheItem; const Content: UTF8String): Double;
 
 procedure SaveLabels(const Items: TPDFLabels; const Path: string; Log: TPDFLog);
 
 implementation
 
-uses Classes, SysUtils, Math, fppdf, fpttf;
+uses SysUtils, Math;
 
 const
   PointsPerMM = 72 / 25.4;
   Margin = 10;
   UsableWidth = 210 - 2 * Margin;
+
+// Храним один ресурс на файл, различая совпадающие PostScript-имена.
+function RegisterTTF(Doc: TPDFDocument; Fonts: TStringList; const Path: string): Integer;
+var
+  Item: TFPFontCacheItem;
+  Name: string;
+begin
+  Result := Fonts.IndexOf(Path);
+  if Result >= 0 then Exit;
+  if not FileExists(Path) then
+    raise Exception.Create('Не найден файл TTF: ' + Path);
+  Item := TFPFontCacheItem.Create(Path);
+  Result := Fonts.AddObject(Path, Item);
+  Name := Item.PostScriptName;
+  if Name = '' then Name := 'ZCADFont';
+  while Doc.Fonts.FindFont(Name) >= 0 do
+    Name := Name + '-' + IntToStr(Result);
+  if Doc.AddFont(ExpandFileName(Path), Name) <> Result then
+    raise Exception.Create('Ошибка регистрации TTF: ' + Path);
+end;
 
 procedure CheckGlyphs(Font: TFPFontCacheItem; const Content: UTF8String; Log: TPDFLog);
 var
@@ -42,7 +65,6 @@ var
   Font: TFPFontCacheItem;
   IDs: array of Integer;
   I, ID, ControlSize: Integer;
-  Name: string;
   XMin, XMax, YMin, YMax, Scale, W, RowHeight, Bottom: Double;
 begin
   Doc.Options := [poCompressFonts];
@@ -61,18 +83,9 @@ begin
     ID := Fonts.IndexOf(FontPath);
     if ID < 0 then begin
       Log(FontName + ' — ' + FontPath);
-      if not FileExists(FontPath) then
-        raise Exception.Create('Не найден файл TTF: ' + FontPath);
-      Font := TFPFontCacheItem.Create(FontPath);
-      ID := Fonts.AddObject(FontPath, Font);
+      ID := RegisterTTF(Doc, Fonts, FontPath);
+      Font := TFPFontCacheItem(Fonts.Objects[ID]);
       CheckGlyphs(Font, ControlText, Log);
-      Name := Font.PostScriptName;
-      // AddFont различает шрифты по имени, даже если файлы разные.
-      if Name = '' then Name := 'ZCADFont';
-      while Doc.Fonts.FindFont(Name) >= 0 do
-        Name := Name + '-' + IntToStr(ID);
-      if Doc.AddFont(ExpandFileName(FontPath), Name) <> ID then
-        raise Exception.Create('Ошибка регистрации TTF: ' + FontPath);
     end else
       Font := TFPFontCacheItem(Fonts.Objects[ID]);
     IDs[I] := ID;
