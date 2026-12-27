@@ -913,7 +913,10 @@ begin
                                                     result:=SymSize;
                                                   end
 
-else if (Attrib and LLAttrNeedSimtlify)>0 then
+else if (PSymbolsParam<>nil) and PSymbolsParam^.IsCanSystemDraw and
+    drawer.TryDrawGlyph(PSymbolsParam^.pfont,SymCode,SymMatr) then
+    Result:=SymSize
+  else if (Attrib and LLAttrNeedSimtlify)>0 then
   begin
     if (Attrib and LLAttrNeedSolid)>0 then
                                                                   begin

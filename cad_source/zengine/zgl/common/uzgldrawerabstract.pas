@@ -30,7 +30,9 @@ TZGLPenStyle=(TPS_Solid,TPS_Dot,TPS_Dash,TPS_Selected);
 TZGLDrawMode=(TDM_OR,TDM_XOR,TDM_Normal);
 TZGLAbstractDrawer=class
                         public
-                        //PVertexBuffer:PGDBOpenArrayOfData;
+  // Устройство может вывести символ шрифтом вместо его графических примитивов.
+  function TryDrawGlyph(Font:Pointer; Code:Integer;
+    const Transform:TzeTypedMatrix4d):Boolean;virtual;
                         function GetLLPrimitivesCreator:TLLPrimitivesCreatorAbstract;virtual;abstract;
 
                         procedure DrawLine(const PVertexBuffer:PZGLVertex3Sarray;const i1,i2:TLLVertexIndex);virtual;abstract;
@@ -98,7 +100,11 @@ TZGLAbstractDrawer=class
                         procedure popMatrix;virtual;abstract;
                    end;
 implementation
-//uses log;
+function TZGLAbstractDrawer.TryDrawGlyph(Font:Pointer; Code:Integer;
+  const Transform:TzeTypedMatrix4d):Boolean;
+begin
+  Result:=False;
+end;
 initialization
 end.
 
