@@ -643,7 +643,8 @@ var
   v:TzeVector3d;
   LODSave:TLOD;
 begin
-  if (sysvarRDMaxRenderTime<>0) then begin
+  // При печати StartTime=0, прерывать отрисовку по таймеру экрана нельзя.
+  if (StartTime<>0) and (sysvarRDMaxRenderTime<>0) then begin
     currtime:=now;
     decodetime(currtime-StartTime,Hour,Minute,Second,MilliSecond);
     if (sysvarRDMaxRenderTime-MilliSecond)<0 then

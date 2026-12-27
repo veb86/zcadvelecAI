@@ -48,7 +48,13 @@ uses
 type
   Print_com=object(CommandRTEdObject)
     VS:integer;
+    PDFSelected:Boolean;
+    PDFWidth,PDFHeight:Integer;
     p1,p2:TzePoint3d;
+    procedure ReportDevice;
+    procedure OutputPDF(const Path:string);
+    procedure OutputPrinter;
+    procedure PageSize(out W,H:Integer; out UnitsPerMM:Double);
     procedure CommandContinue(const Context:TZCADCommandContext);virtual;
     procedure CommandStart(const Context:TZCADCommandContext;Operands:TCommandOperands);
       virtual;
@@ -69,11 +75,36 @@ var
 
 implementation
 
-procedure dbg;
+uses Dialogs, uzvpdfexport_drawer;
+
+const
+  PDFDevice = 'ZCAD PDF';
+
+// Показываем активное устройство в истории команды, включая режим без принтера ОС.
+procedure Print_com.ReportDevice;
+var
+  Description:string;
 begin
-  zcUI.TextMessage(Format('Printer "%s", paper "%s"(%dx%d)',
-    [Printer.PrinterName,Printer.PaperSize.PaperName,Printer.PageWidth,Printer.PageHeight]),
-    TMWOHistoryOut);
+  if PDFSelected then
+    Description:=Format('%s (%d x %d mm)',[PDFDevice,PDFWidth,PDFHeight])
+  else
+    Description:=Format('Printer "%s", paper "%s"(%dx%d)',
+      [Printer.PrinterName,Printer.PaperSize.PaperName,Printer.PageWidth,Printer.PageHeight]);
+  zcUI.TextMessage(Description,TMWOHistoryOut);
+end;
+
+// Размер области и разрешение нужны и для вывода, и для просмотра.
+procedure Print_com.PageSize(out W,H:Integer; out UnitsPerMM:Double);
+begin
+  if PDFSelected then begin
+    W:=PDFWidth*PDFUnitsPerMM;
+    H:=PDFHeight*PDFUnitsPerMM;
+    UnitsPerMM:=PDFUnitsPerMM;
+  end else begin
+    W:=Printer.PageWidth;
+    H:=Printer.PageHeight;
+    UnitsPerMM:=Printer.XDPI/25.4;
+  end;
 end;
 
 procedure Print_com.CommandContinue(const Context:TZCADCommandContext);
@@ -102,7 +133,8 @@ end;
 procedure Print_com.CommandStart(const Context:TZCADCommandContext;
   Operands:TCommandOperands);
 begin
-  {Error}Prompt(rsNotYetImplemented);
+  if (Printer=nil) or (Printer.Printers.Count=0) then
+    PDFSelected:=True;
   self.savemousemode:=drawings.GetCurrentDWG^.wa.param.md.mode;
   begin
     ShowMenu;
@@ -110,13 +142,13 @@ begin
     vs:=commandmanager.GetValueHeap;
     inherited CommandStart(context,'');
   end;
-  dbg;
+  ReportDevice;
 end;
 
 procedure Print_com.ShowMenu;
 begin
   commandmanager.DMAddMethod('Printer setup..','Printer setup..',@SelectPrinter);
-  commandmanager.DMAddMethod('Page setup..','Printer setup..',@SelectPaper);
+  commandmanager.DMAddMethod('Page setup..','Page setup..',@SelectPaper);
   commandmanager.DMAddMethod('Set window','Set window',@SetWindow);
   commandmanager.DMAddMethod('Print','Print',@Print);
   commandmanager.DMAddMethod('Preview','Preview',@Preview);
@@ -124,15 +156,33 @@ begin
 end;
 
 procedure Print_com.SelectPrinter(pdata:PtrInt);
+var
+  Devices:TStringList;
+  Index,Previous:Integer;
 begin
-  zcUI.TextMessage(rsNotYetImplemented,TMWOHistoryOut);
   zcUI.Do_BeforeShowModal(nil);
+  Devices:=TStringList.Create;
   try
-    if PSD.Execute then;
+    // Список ОС остаётся неизменным, индексы системных устройств совпадают.
+    if Printer<>nil then Devices.Assign(Printer.Printers);
+    Devices.Add(PDFDevice);
+    Index:=InputCombo('Printer setup','Printer',Devices);
+    if Index<0 then Exit;
+    if Index=Devices.Count-1 then
+      PDFSelected:=True
+    else begin
+      Previous:=Printer.PrinterIndex;
+      Printer.PrinterIndex:=Index;
+      if PSD.Execute then
+        PDFSelected:=False
+      else
+        Printer.PrinterIndex:=Previous;
+    end;
   finally
+    Devices.Free;
     zcUI.Do_AfterShowModal(nil);
   end;
-  dbg;
+  ReportDevice;
 end;
 
 procedure Print_com.SetWindow(pdata:PtrInt);
@@ -142,49 +192,109 @@ begin
 end;
 
 procedure Print_com.SelectPaper(pdata:PtrInt);
+const
+  ShortSide:array[0..4] of Integer=(210,297,420,594,841);
+  LongSide:array[0..4] of Integer=(297,420,594,841,1189);
+var
+  Paper,Orientation:Integer;
 begin
-  zcUI.TextMessage(rsNotYetImplemented,TMWOHistoryOut);
   zcUI.Do_BeforeShowModal(nil);
   try
-    if Paged.Execute then;
+    if not PDFSelected then begin
+      if Paged.Execute then ReportDevice;
+      Exit;
+    end;
+    Paper:=InputCombo(PDFDevice,'Paper size',['A4','A3','A2','A1','A0']);
+    if Paper<0 then Exit;
+    Orientation:=InputCombo(PDFDevice,'Orientation',['Portrait','Landscape']);
+    if Orientation<0 then Exit;
+    if Orientation=0 then begin
+      PDFWidth:=ShortSide[Paper];
+      PDFHeight:=LongSide[Paper];
+    end else begin
+      PDFWidth:=LongSide[Paper];
+      PDFHeight:=ShortSide[Paper];
+    end;
+    ReportDevice;
   finally
     zcUI.Do_AfterShowModal(nil);
   end;
-  dbg;
 end;
 
-function Inch(AValue:double;VertRes:boolean=True):integer;
+// Единственный проход по чертежу выполняет штатный rasterize.
+procedure Print_com.OutputPDF(const Path:string);
+var
+  Drawer:TPDFDrawer;
+  W,H:Integer;
+  UnitsPerMM:Double;
 begin
-  if VertRes then
-    Result:=Round(AValue*Printer.YDPI)
-  else
-    Result:=Round(AValue*Printer.XDPI);
+  PageSize(W,H,UnitsPerMM);
+  Drawer:=TPDFDrawer.Create(PDFWidth,PDFHeight);
+  try
+    rasterize(drawings.GetCurrentDWG,W,H,p1,p2,PrintParam,nil,Drawer,UnitsPerMM);
+    Drawer.Save(Path);
+  finally
+    Drawer.Free;
+  end;
+end;
+
+procedure Print_com.OutputPrinter;
+var
+  Drawer:TZGLCanvasDrawer;
+  W,H:Integer;
+  UnitsPerMM:Double;
+begin
+  Printer.Title:='zcadprint';
+  try
+    Printer.BeginDoc;
+    PageSize(W,H,UnitsPerMM);
+    Drawer:=TZGLCanvasDrawer.Create;
+    try
+      rasterize(drawings.GetCurrentDWG,W,H,p1,p2,PrintParam,Printer.Canvas,Drawer,UnitsPerMM);
+    finally
+      Drawer.Free;
+    end;
+    Printer.EndDoc;
+  except
+    if Printer.Printing then Printer.Abort;
+    raise;
+  end;
+end;
+
+// Запрашиваем путь до начала отрисовки, чтобы отмена не меняла файл.
+function ChoosePDFPath:string;
+var
+  Dialog:TSaveDialog;
+begin
+  Result:='';
+  Dialog:=TSaveDialog.Create(nil);
+  zcUI.Do_BeforeShowModal(nil);
+  try
+    Dialog.Title:=PDFDevice;
+    Dialog.DefaultExt:='pdf';
+    Dialog.Filter:='PDF (*.pdf)|*.pdf';
+    Dialog.Options:=Dialog.Options+[ofOverwritePrompt,ofPathMustExist];
+    if Dialog.Execute then Result:=Dialog.FileName;
+  finally
+    Dialog.Free;
+    zcUI.Do_AfterShowModal(nil);
+  end;
 end;
 
 procedure Print_com.Print(pdata:PtrInt);
 var
-  cdwg:PTSimpleDrawing;
-  PrinterDrawer:TZGLGeneral2DDrawer;
+  Path:string;
 begin
-  dbg;
-  cdwg:=drawings.GetCurrentDWG;
   try
-
-    Printer.Title:='zcadprint';
-    Printer.BeginDoc;
-
-    PrinterDrawer:=TZGLCanvasDrawer.Create;
-    rasterize(cdwg,Printer.PageWidth,Printer.PageHeight,p1,p2,PrintParam,
-      Printer.Canvas,PrinterDrawer);
-    PrinterDrawer.Free;
-
-    Printer.EndDoc;
-
+    ReportDevice;
+    if PDFSelected then begin
+      Path:=ChoosePDFPath;
+      if Path='' then Exit;
+      OutputPDF(Path);
+    end else
+      OutputPrinter;
   except
-    on E:Exception do begin
-      Printer.Abort;
-      zcUI.TextMessage(e.message,TMWOShowError);
-    end;
+    on E:Exception do zcUI.TextMessage(E.Message,TMWOShowError);
   end;
   zcRedrawCurrentDrawing;
 end;
@@ -194,14 +304,13 @@ var
   cdwg:PTSimpleDrawing;
   PrinterDrawer:TZGLGeneral2DDrawer;
   pw,ph,cw,ch:integer;
-  xk,yk:double;
+  xk,yk,UnitsPerMM:double;
 begin
   cdwg:=drawings.GetCurrentDWG;
   cw:=PreviewForm.ClientWidth;
   ch:=PreviewForm.ClientHeight;
 
-  pw:=Printer.PageWidth;
-  ph:=Printer.PageHeight;
+  PageSize(pw,ph,UnitsPerMM);
   xk:=pw/cw;
   yk:=ph/ch;
 
@@ -214,21 +323,24 @@ begin
   end;
 
   PreviewForm.Image1.Canvas.Brush.Color:=clWhite;
-  PreviewForm.Image1.Canvas.FillRect(0,0,PreviewForm.Image1.ClientWidth-1,
-    PreviewForm.Image1.ClientHeight-1);
+  PreviewForm.Image1.Canvas.FillRect(PreviewForm.Image1.ClientRect);
   PrinterDrawer:=TZGLCanvasDrawer.Create;
-  rasterize(cdwg,PreviewForm.Image1.ClientWidth,PreviewForm.Image1.ClientHeight,
-    p1,p2,PrintParam,PreviewForm.Image1.Canvas,PrinterDrawer);
-  PrinterDrawer.Free;
+  try
+    rasterize(cdwg,PreviewForm.Image1.ClientWidth,PreviewForm.Image1.ClientHeight,
+      p1,p2,PrintParam,PreviewForm.Image1.Canvas,PrinterDrawer,
+      UnitsPerMM*PreviewForm.Image1.ClientWidth/pw);
+  finally
+    PrinterDrawer.Free;
+  end;
 end;
 
 procedure Print_com.Preview(pdata:PtrInt);
 begin
-  dbg;
+  ReportDevice;
+  FreeAndNil(PreviewForm);
   PreviewForm:=TPreviewForm.Create(nil);
   PreviewForm.OnShow:=@OnShowPreview;
   PreviewForm.Show;
-  //PreviewForm.Free;
 end;
 
 initialization
@@ -240,6 +352,8 @@ initialization
   end;
 
   Print.init('Print',CADWG,0);
+  Print.PDFWidth:=210;
+  Print.PDFHeight:=297;
   PrintParam.Scale:=1;
   PrintParam.FitToPage:=True;
   PrintParam.Palette:=PC_Monochrome;
@@ -250,6 +364,7 @@ initialization
 
 finalization
   ProgramLog.LogOutFormatStr(clUFin,[{$INCLUDE %FILE%}],LM_Info,UnitsFinalizeLMId);
+  FreeAndNil(PreviewForm);
   FreeAndNil(psd);
   FreeAndNil(paged);
 end.

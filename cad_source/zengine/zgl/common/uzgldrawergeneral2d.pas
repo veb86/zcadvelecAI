@@ -49,6 +49,7 @@ TZGLGeneral2DDrawer=class(TZGLGeneralDrawer)
                           procedure SetOGLMatrix(const cam:GDBObjCamera;const w,h:integer);override;
 
                           constructor create;
+                          procedure SetPrintClip(const Bounds:TRect);virtual;
 
                           procedure startrender(const mode:TRenderMode;var matrixs:tmatrixs);override;
 
@@ -106,7 +107,13 @@ TZGLGeneral2DDrawer=class(TZGLGeneralDrawer)
 
                     end;
 implementation
-//uses log;
+// Устройства без холста задают отсечение в своей системе координат.
+procedure TZGLGeneral2DDrawer.SetPrintClip(const Bounds:TRect);
+begin
+  Canvas.ClipRect:=Bounds;
+  Canvas.Clipping:=True;
+end;
+
 procedure TZGLGeneral2DDrawer.SetOGLMatrix(const cam:GDBObjCamera;const w,h:integer);
 begin
   //matrwoLCS:=cam.modelMatrix;
