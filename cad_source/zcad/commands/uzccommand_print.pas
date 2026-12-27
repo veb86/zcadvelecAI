@@ -228,8 +228,8 @@ var
   UnitsPerMM:Double;
 begin
   Printer.Title:='zcadprint';
-  Printer.BeginDoc;
   try
+    Printer.BeginDoc;
     PageSize(W,H,UnitsPerMM);
     Drawer:=TZGLCanvasDrawer.Create;
     try

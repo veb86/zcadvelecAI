@@ -33,7 +33,7 @@ type
     procedure InternalDrawPoint(const X,Y: TStoredType); override;
     procedure InternalDrawTriangle(const X1,Y1,X2,Y2,X3,Y3: TStoredType); override;
     procedure InternalDrawQuad(const X1,Y1,X2,Y2,X3,Y3,X4,Y4: TStoredType); override;
-    function TryDrawGlyph(Font: Pointer; Code: Integer;
+    function TryDrawGlyph(Font: Pointer; Code, Spaces: Integer;
       const Transform: TzeTypedMatrix4d): Boolean; override;
   end;
 
@@ -173,7 +173,7 @@ end;
 
 // Сохраняем матрицу ZCAD, включая наклон, отражение и дробную высоту.
 // Размер в один пункт позволяет передать точный масштаб через оператор cm.
-function TPDFDrawer.TryDrawGlyph(Font: Pointer; Code: Integer;
+function TPDFDrawer.TryDrawGlyph(Font: Pointer; Code, Spaces: Integer;
   const Transform: TzeTypedMatrix4d): Boolean;
 var
   Source: PGDBfont;
@@ -212,7 +212,7 @@ begin
       (AxisY.x-Origin.x)*PointsPerUnit, (Origin.y-AxisY.y)*PointsPerUnit,
       Origin.x*PointsPerUnit, FHeight-Origin.y*PointsPerUnit], Numbers)));
   FPage.SetFont(ID, 1);
-  FPage.WriteText(0, 0, Glyph);
+  FPage.WriteText(0, 0, Glyph + StringOfChar(' ', Spaces));
   FPage.PopGraphicsStack;
   Result := True;
 end;

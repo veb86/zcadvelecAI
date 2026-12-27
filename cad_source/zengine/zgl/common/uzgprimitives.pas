@@ -139,6 +139,7 @@ TLLSymbol= object(TLLPrimitive)
               ExternalLLPCount:TArrayIndex;
               SymMatr:TzeTypedMatrix4d;
               SymCode:Integer;//unicode symbol code
+              TrailingSpaces:Integer;
               function draw(drawer:TZGLAbstractDrawer;var rc:TDrawContext;var GeomData:ZGLGeomData;var LLPArray:TLLPrimitivesArray;var OptData:ZGLOptimizerData;inFrustumState:TInBoundingVolume):Integer;virtual;
               procedure drawSymbol(drawer:TZGLAbstractDrawer;var rc:TDrawContext;var GeomData:ZGLGeomData;var LLPArray:TLLPrimitivesArray;var OptData:ZGLOptimizerData;const PSymbolsParam:PTSymbolSParam;const inFrustumState:TInBoundingVolume);virtual;
               constructor init;
@@ -146,6 +147,7 @@ TLLSymbol= object(TLLPrimitive)
         end;
 PTLLSymbolLine=^TLLSymbolLine;
 TLLSymbolLine= object(TLLPrimitive)
+              LastSymbolIndex:TArrayIndex;
               SimplyDrawed:Boolean;
               MaxSqrSymH:Single;
               txtHeight:Single;
@@ -839,6 +841,7 @@ end;
 
 constructor TLLSymbol.init;
 begin
+  TrailingSpaces:=0;
   SymSize:=-1;
   LineIndex:=-1;
   Attrib:=0;
@@ -914,7 +917,7 @@ begin
                                                   end
 
 else if (PSymbolsParam<>nil) and PSymbolsParam^.IsCanSystemDraw and
-    drawer.TryDrawGlyph(PSymbolsParam^.pfont,SymCode,SymMatr) then
+    drawer.TryDrawGlyph(PSymbolsParam^.pfont,SymCode,TrailingSpaces,SymMatr) then
     Result:=SymSize
   else if (Attrib and LLAttrNeedSimtlify)>0 then
   begin

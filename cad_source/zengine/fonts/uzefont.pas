@@ -70,6 +70,12 @@ begin
   LLSymbolLineCreated:=false;
 
   psyminfo:=self.GetOrReplaceSymbolInfo(integer(_symbol));
+  // У пробела нет контура. Сохраняем его для устройств с текстовым выводом.
+  if (_symbol=32) and (psyminfo.LLPrimitiveCount=0) and (LLSymbolLineIndex<>-1) then begin
+    PLLSymbolLine:=pointer(geom.LLprimitives.getDataMutable(LLSymbolLineIndex));
+    PLLPsymbol:=pointer(geom.LLprimitives.getDataMutable(PLLSymbolLine^.LastSymbolIndex));
+    Inc(PLLPsymbol^.TrailingSpaces);
+  end;
   if psyminfo.LLPrimitiveCount<>0 then begin
     if LLSymbolLineIndex=-1 then begin
       if drawer=nil then
@@ -152,6 +158,7 @@ begin
         if GetCSDirFrom0x0y2D(true0Y,fact0y)=TCSDLeft then
           PLLSymbolLine^.SymbolsParam.Oblique:=-PLLSymbolLine^.SymbolsParam.Oblique;
       end;
+      PLLSymbolLine^.LastSymbolIndex:=LLSymbolIndex;
       PLLSymbolLine^.LastOutBoundIndex:=PLLPsymbol^.OutBoundIndex;
       if sqrsymh>PLLSymbolLine.MaxSqrSymH then
         PLLSymbolLine.MaxSqrSymH:=sqrsymh;

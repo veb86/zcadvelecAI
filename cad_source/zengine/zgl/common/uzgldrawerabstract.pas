@@ -31,7 +31,7 @@ TZGLDrawMode=(TDM_OR,TDM_XOR,TDM_Normal);
 TZGLAbstractDrawer=class
                         public
   // Устройство может вывести символ шрифтом вместо его графических примитивов.
-  function TryDrawGlyph(Font:Pointer; Code:Integer;
+  function TryDrawGlyph(Font:Pointer; Code,Spaces:Integer;
     const Transform:TzeTypedMatrix4d):Boolean;virtual;
                         function GetLLPrimitivesCreator:TLLPrimitivesCreatorAbstract;virtual;abstract;
 
@@ -100,7 +100,7 @@ TZGLAbstractDrawer=class
                         procedure popMatrix;virtual;abstract;
                    end;
 implementation
-function TZGLAbstractDrawer.TryDrawGlyph(Font:Pointer; Code:Integer;
+function TZGLAbstractDrawer.TryDrawGlyph(Font:Pointer; Code,Spaces:Integer;
   const Transform:TzeTypedMatrix4d):Boolean;
 begin
   Result:=False;
