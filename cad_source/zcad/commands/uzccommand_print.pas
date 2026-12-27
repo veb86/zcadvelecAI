@@ -51,6 +51,7 @@ type
     PDFSelected:Boolean;
     PDFWidth,PDFHeight:Integer;
     p1,p2:TzePoint3d;
+    procedure ReportDevice;
     procedure OutputPDF(const Path:string);
     procedure OutputPrinter;
     procedure PageSize(out W,H:Integer; out UnitsPerMM:Double);
@@ -78,6 +79,19 @@ uses Dialogs, uzvpdfexport_drawer;
 
 const
   PDFDevice = 'ZCAD PDF';
+
+// Показываем активное устройство в истории команды, включая режим без принтера ОС.
+procedure Print_com.ReportDevice;
+var
+  Description:string;
+begin
+  if PDFSelected then
+    Description:=Format('%s (%d x %d mm)',[PDFDevice,PDFWidth,PDFHeight])
+  else
+    Description:=Format('Printer "%s", paper "%s"(%dx%d)',
+      [Printer.PrinterName,Printer.PaperSize.PaperName,Printer.PageWidth,Printer.PageHeight]);
+  zcUI.TextMessage(Description,TMWOHistoryOut);
+end;
 
 // Размер области и разрешение нужны и для вывода, и для просмотра.
 procedure Print_com.PageSize(out W,H:Integer; out UnitsPerMM:Double);
@@ -119,7 +133,7 @@ end;
 procedure Print_com.CommandStart(const Context:TZCADCommandContext;
   Operands:TCommandOperands);
 begin
-  if Printer.Printers.Count=0 then
+  if (Printer=nil) or (Printer.Printers.Count=0) then
     PDFSelected:=True;
   self.savemousemode:=drawings.GetCurrentDWG^.wa.param.md.mode;
   begin
@@ -128,6 +142,7 @@ begin
     vs:=commandmanager.GetValueHeap;
     inherited CommandStart(context,'');
   end;
+  ReportDevice;
 end;
 
 procedure Print_com.ShowMenu;
@@ -149,7 +164,7 @@ begin
   Devices:=TStringList.Create;
   try
     // Список ОС остаётся неизменным, индексы системных устройств совпадают.
-    Devices.Assign(Printer.Printers);
+    if Printer<>nil then Devices.Assign(Printer.Printers);
     Devices.Add(PDFDevice);
     Index:=InputCombo('Printer setup','Printer',Devices);
     if Index<0 then Exit;
@@ -167,6 +182,7 @@ begin
     Devices.Free;
     zcUI.Do_AfterShowModal(nil);
   end;
+  ReportDevice;
 end;
 
 procedure Print_com.SetWindow(pdata:PtrInt);
@@ -185,7 +201,7 @@ begin
   zcUI.Do_BeforeShowModal(nil);
   try
     if not PDFSelected then begin
-      Paged.Execute;
+      if Paged.Execute then ReportDevice;
       Exit;
     end;
     Paper:=InputCombo(PDFDevice,'Paper size',['A4','A3','A2','A1','A0']);
@@ -199,6 +215,7 @@ begin
       PDFWidth:=LongSide[Paper];
       PDFHeight:=ShortSide[Paper];
     end;
+    ReportDevice;
   finally
     zcUI.Do_AfterShowModal(nil);
   end;
@@ -269,6 +286,7 @@ var
   Path:string;
 begin
   try
+    ReportDevice;
     if PDFSelected then begin
       Path:=ChoosePDFPath;
       if Path='' then Exit;
@@ -305,8 +323,7 @@ begin
   end;
 
   PreviewForm.Image1.Canvas.Brush.Color:=clWhite;
-  PreviewForm.Image1.Canvas.FillRect(0,0,PreviewForm.Image1.ClientWidth-1,
-    PreviewForm.Image1.ClientHeight-1);
+  PreviewForm.Image1.Canvas.FillRect(PreviewForm.Image1.ClientRect);
   PrinterDrawer:=TZGLCanvasDrawer.Create;
   try
     rasterize(cdwg,PreviewForm.Image1.ClientWidth,PreviewForm.Image1.ClientHeight,
@@ -319,10 +336,11 @@ end;
 
 procedure Print_com.Preview(pdata:PtrInt);
 begin
+  ReportDevice;
+  FreeAndNil(PreviewForm);
   PreviewForm:=TPreviewForm.Create(nil);
   PreviewForm.OnShow:=@OnShowPreview;
   PreviewForm.Show;
-  //PreviewForm.Free;
 end;
 
 initialization
@@ -346,6 +364,7 @@ initialization
 
 finalization
   ProgramLog.LogOutFormatStr(clUFin,[{$INCLUDE %FILE%}],LM_Info,UnitsFinalizeLMId);
+  FreeAndNil(PreviewForm);
   FreeAndNil(psd);
   FreeAndNil(paged);
 end.
